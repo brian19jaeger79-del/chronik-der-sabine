@@ -250,14 +250,14 @@ function sized() {
     bw = Math.min(w * 0.992, h * 0.78);
     bh = Math.min(h * 0.985, bw * 1.62);
   } else {
-    // Maximale, perfekt lesbare Buchgröße im aufgeklappten Zustand (nach dem flüssigen Reinzoomen)
+    // Großes, perfekt lesbares offenes Buch mit genügend Rand für Kerze, Torte, Ingwertee & Kompass
     const ratio = w / Math.max(1, h);
-    const widthFactor = ratio < 1.56 ? 0.91 : 0.79;
-    bw = Math.min(w * widthFactor, h * 1.44);
-    bh = Math.min(h * 0.94, bw / 1.48);
+    const widthFactor = ratio < 1.56 ? 0.81 : 0.72;
+    bw = Math.min(w * widthFactor, h * 1.40);
+    bh = Math.min(h * 0.92, bw / 1.48);
     bw = bh * 1.48;
     // Im geschlossenen Start-/Endzustand liegt das Buch etwas kleiner mittig auf dem herausgezoomten Tisch
-    closedBookScale = ratio < 1.56 ? 0.66 : 0.76;
+    closedBookScale = ratio < 1.56 ? 0.71 : 0.78;
   }
 
   book.style.width = Math.round(bw) + 'px';
@@ -1228,7 +1228,7 @@ function draw(options = {}) {
   ui();
 }
 
-function enter(sectionIdx, back = false, skipAudio = false) {
+function enter(sectionIdx, back = false, skipAudio = false, suppressFade = false) {
   clearFallbackTimers();
   n = sectionIdx;
   if (sectionIdx < 8) {
@@ -1254,7 +1254,7 @@ function enter(sectionIdx, back = false, skipAudio = false) {
 
   split();
   k = back ? pages.length - 1 : 0;
-  draw({ fromFlip: skipAudio });
+  draw({ fromFlip: skipAudio || suppressFade });
 
   if (!skipAudio) {
     const startAt = typeof pages[k]?.audioStart === 'number' ? pages[k].audioStart : 0;
@@ -1574,14 +1574,23 @@ function begin() {
   enterFullscreen();
   document.body.classList.remove('is-cover');
   cover.classList.remove('is-enchanted');
-  cover.hidden = true;
   if (hint) hint.hidden = true;
+
+  if (reduced.matches) {
+    cover.hidden = true;
+    book.hidden = false;
+    nav.hidden = false;
+    enter(0, false, false, true);
+    setTableZoom(computeOpenTableZoom());
+    return;
+  }
+
+  // Buch unsichtbar vorbereiten, während der geschlossene Einband noch sichtbar bleibt -> 0 ms Aussetzer/Blinken!
+  book.style.visibility = 'hidden';
   book.hidden = false;
   nav.hidden = false;
-  enter(0, false, false);
-
-  if (reduced.matches) setTableZoom(computeOpenTableZoom());
-  else animateCover(false);
+  enter(0, false, false, true);
+  animateCover(false);
 }
 
 function animateCover(closing) {
@@ -1595,7 +1604,6 @@ function animateCover(closing) {
   const stage = document.createElement('div');
   stage.className = 'open-stage';
   stage.inert = true;
-  stage.style.visibility = 'hidden';
   stage.style.position = 'absolute';
   stage.style.width = bookW + 'px';
   stage.style.height = bookH + 'px';
@@ -1605,8 +1613,6 @@ function animateCover(closing) {
     // Doppelseite: Das dicke Buch liegt geschlossen mittig (rechte Hälfte zentriert durch -25% Shift),
     // der schwere Ledereinband schwenkt um den echten Buchrücken 180° nach links auf (bzw. beim Finale zu),
     // während das ganze Buch geschmeidig in die Tischmitte gleitet!
-    book.style.visibility = 'hidden';
-
     const baseRight = document.createElement('div');
     baseRight.className = 'open-base';
     baseRight.style.clipPath = 'inset(0 0 0 50%)';
@@ -1641,28 +1647,14 @@ function animateCover(closing) {
 
     lid.append(lidFront, lidBack);
     stage.append(baseRight, lid);
-    main.append(stage);
 
     const duration = closing ? 2050 : 1260;
-    const fromTime = performance.now();
     const openZoom = computeOpenTableZoom();
     const startScale = closedBookScale;
     cancelTableZoomAnim();
 
-    function tickOpen(now) {
-      if (id !== generation) {
-        stage.remove();
-        book.style.visibility = '';
-        return;
-      }
-      const q = Math.min(1, Math.max(0, (now - fromTime) / duration));
-      stage.style.visibility = 'visible';
-      const progress = q < 0.5
-        ? 4 * q * q * q
-        : 1 - Math.pow(-2 * q + 2, 3) / 2;
-      const eased = closing ? 1 - progress : progress;
+    function applyPose(eased) {
       setTableZoom(1 + (openZoom - 1) * eased);
-
       const angle = -eased * 180;
       const shiftX = -25 * (1 - eased);
       const bookScale = startScale + (1 - startScale) * eased;
@@ -1676,6 +1668,27 @@ function animateCover(closing) {
 
       const shadowReach = Math.max(0, 1 - eased * 1.15);
       baseShadow.style.background = `linear-gradient(90deg, rgba(22,10,2,${(0.58 * shadowReach).toFixed(3)}) 50%, rgba(28,14,3,${(0.32 * shadowReach).toFixed(3)}) ${(50 + 38 * shadowReach).toFixed(1)}%, transparent ${(56 + 44 * shadowReach).toFixed(1)}%)`;
+    }
+
+    // Startpose sofort synchron setzen, BEVOR Einband/Buch versteckt werden -> kein einziger leerer Frame!
+    applyPose(closing ? 1 : 0);
+    main.append(stage);
+    cover.hidden = true;
+    book.style.visibility = 'hidden';
+
+    const fromTime = performance.now();
+
+    function tickOpen(now) {
+      if (id !== generation) {
+        stage.remove();
+        book.style.visibility = '';
+        return;
+      }
+      const q = Math.min(1, Math.max(0, (now - fromTime) / duration));
+      const progress = q < 0.5
+        ? 4 * q * q * q
+        : 1 - Math.pow(-2 * q + 2, 3) / 2;
+      applyPose(closing ? 1 - progress : progress);
 
       if (q < 1) {
         requestAnimationFrame(tickOpen);
@@ -1714,11 +1727,24 @@ function animateCover(closing) {
     lidBack.style.background = 'linear-gradient(90deg, #1b3824, #102516)';
     lid.append(lidFront, lidBack);
 
-    book.style.visibility = 'hidden';
     stage.append(base, lid);
-    main.append(stage);
 
     const duration = closing ? 2050 : 980;
+
+    function applyMobilePose(eased) {
+      const angle = -eased * 165;
+      const lift = Math.sin(eased * Math.PI);
+      lid.style.transform = `rotateY(${angle.toFixed(2)}deg)`;
+      frontShade.style.background = `rgba(12,6,1,${(lift * 0.3).toFixed(3)})`;
+      const shadowReach = Math.max(0, 1 - eased * 1.1);
+      baseShadow.style.background = `linear-gradient(90deg, rgba(22,10,2,${(0.55 * shadowReach).toFixed(3)}) 0%, rgba(28,14,3,${(0.24 * shadowReach).toFixed(3)}) ${(70 * shadowReach).toFixed(1)}%, transparent 98%)`;
+    }
+
+    applyMobilePose(closing ? 1 : 0);
+    main.append(stage);
+    cover.hidden = true;
+    book.style.visibility = 'hidden';
+
     const fromTime = performance.now();
 
     function tickOpenMobile(now) {
@@ -1728,18 +1754,10 @@ function animateCover(closing) {
         return;
       }
       const q = Math.min(1, Math.max(0, (now - fromTime) / duration));
-      stage.style.visibility = 'visible';
       const progress = q < 0.5
         ? 4 * q * q * q
         : 1 - Math.pow(-2 * q + 2, 3) / 2;
-      const eased = closing ? 1 - progress : progress;
-      const angle = -eased * 165;
-      const lift = Math.sin(eased * Math.PI);
-
-      lid.style.transform = `rotateY(${angle.toFixed(2)}deg)`;
-      frontShade.style.background = `rgba(12,6,1,${(lift * 0.3).toFixed(3)})`;
-      const shadowReach = Math.max(0, 1 - eased * 1.1);
-      baseShadow.style.background = `linear-gradient(90deg, rgba(22,10,2,${(0.55 * shadowReach).toFixed(3)}) 0%, rgba(28,14,3,${(0.24 * shadowReach).toFixed(3)}) ${(70 * shadowReach).toFixed(1)}%, transparent 98%)`;
+      applyMobilePose(closing ? 1 - progress : progress);
 
       if (q < 1) {
         requestAnimationFrame(tickOpenMobile);
@@ -2775,14 +2793,15 @@ function computeOpenTableZoom() {
   const vh = window.innerHeight;
   if (single || vw <= vh) return 1;
   const m = getTableMetrics(vw, vh);
-  const bw = book.clientWidth || vw * 0.80;
-  const bookHalfPx = bw * 0.5 + vw * 0.014;
+  const bw = book.clientWidth || vw * 0.76;
+  const bookHalfPx = bw * 0.5 + vw * 0.01;
   // Abstand vom Tisch-Mittelpunkt zum rechten Rand des Tortentellers (328px) bzw. linken Rand des Teeglases (1341px)
   const plateRightX = m.ox + 328 * m.s;
   const teaLeftX = m.ox + (1341 + m.extraWood) * m.s;
   const clearHalfPx = Math.max(80, Math.min(vw * 0.5 - plateRightX, teaLeftX - vw * 0.5));
   const needed = bookHalfPx / clearHalfPx;
-  return Math.max(1.20, Math.min(1.56, needed));
+  // Sanfter Kamerazoom (ca. 1,14–1,20x): spürbares Hineinzoomen, während Kerze, Torte, Tee & Kompass schön sichtbar bleiben!
+  return Math.max(1.12, Math.min(1.20, needed * 0.80));
 }
 
 function setTableZoom(z) {
