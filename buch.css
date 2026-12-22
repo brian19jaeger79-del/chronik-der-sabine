@@ -193,6 +193,12 @@ button:disabled {
   border-radius: 18px;
 }
 
+#pause-label {
+  display: inline-block;
+  min-width: 5.2em;
+  text-align: center;
+}
+
 /* Feine animierte Sprachwellen neben "Pause" */
 .waves {
   display: inline-flex;
@@ -1012,8 +1018,8 @@ p:last-child {
   animation: gentleNudge 2.2s ease-in-out 2;
 }
 @keyframes gentleNudge {
-  0%, 100% { filter: drop-shadow(0 0 0 rgba(230, 174, 62, 0)); }
-  50%      { filter: drop-shadow(0 0 10px rgba(230, 174, 62, 0.72)); color: #7a450e; }
+  0%, 100% { text-shadow: 0 1px #fff1be; color: rgba(105, 68, 27, 0.82); }
+  50%      { text-shadow: 0 0 12px rgba(235, 178, 62, 0.88), 0 1px #fff6d4; color: #7a450e; }
 }
 
 /* Dezente angehobene Seitenecke rechts unten (nur bei Hover oder Intro-Hinweis sichtbar) */

@@ -113,16 +113,16 @@ updateFsButton();
 
 /* Zentrale, leicht anpassbare Zeitmarken (Sekunden) abgestimmt auf audio/00–09.mp3 */
 const CUES = {
-  // audio/07.mp3 (35s): Ohana-Moment
-  ohanaGather: 2.3,       // "Zwischen all den kleinen Lichtern fanden vier Sterne zueinander."
-  ohanaWord: 14.85,       // "Ohana."
-  ohanaRest: 17.25,       // "Das heißt Familie."
-  ohanaLetterHint: 30.8,  // "Unter dem Wort klebte ein Brief mit einem roten Siegel."
+  // audio/07.mp3 (33s): Ohana-Moment
+  ohanaGather: 2.0,       // "Zwischen all den kleinen Lichtern fanden vier Sterne zueinander."
+  ohanaWord: 13.85,       // "Ohana."
+  ohanaRest: 15.85,       // "Das heißt Familie."
+  ohanaLetterHint: 28.6,  // "Unter dem Wort klebte ein Brief mit einem roten Siegel."
 
-  // audio/08.mp3 (65s): Brief & Spa-Enthüllung + exakte Absatz-Startzeiten für automatisches Weiterblättern
-  letterParas: [0, 2.0, 7.8, 19.0, 44.0, 51.75, 60.2, 62.6, 64.0],
-  letterEnd: 65.5,
-  spaReveal: 51.75,       // "Ich schenke dir eine Auszeit in einem privaten Spa."
+  // audio/08.mp3 (69.3s): Brief & Spa-Enthüllung + exakte Absatz-Startzeiten für automatisches Weiterblättern
+  letterParas: [0, 2.0, 7.8, 19.0, 44.0, 52.35, 63.2, 66.2, 67.6],
+  letterEnd: 69.28,
+  spaReveal: 52.35,       // "Ich schenke dir eine Auszeit. Nur für dich."
 
   // audio/09.mp3 (34s): Schluss & 4 Sterne + Lumi-Stern & Weihnachtsgruß
   finalParas: [0, 5.8, 17.0, 19.6, 23.0, 26.4],
@@ -289,7 +289,9 @@ function sized() {
 
 function artHtml(i, extra = {}) {
   const imgClass = 'art-img' + (i === 5 ? ' is-photo' : '');
-  const imgTag = `<img class="${imgClass}" draggable="false" alt="${descriptions[i]}" src="bilder/${num(i)}.jpg">`;
+  const src = extra.src || `bilder/${num(i)}.jpg`;
+  const alt = extra.alt || descriptions[i];
+  const imgTag = `<img class="${imgClass}" draggable="false" alt="${alt}" src="${src}">`;
   if (extra.spaVeil) {
     const stateClass = spaRevealed ? 'is-revealed' : 'is-veiled';
     const readyClass = spaReady ? ' is-ready' : '';
@@ -494,7 +496,7 @@ function computePagesFor(sectionIdx, isOpened) {
       result.push({ left: left0, html: all0, section: 0, fontScale: sc0 });
     } else {
       pack(items, left0, {
-        heading: single ? titleHtml() + stars(0) : ''
+        heading: single ? `<div class="centered" style="margin-bottom:0.8em">${titleHtml() + stars(0)}</div>` : ''
       });
     }
   } else if (sectionIdx === 9) {
@@ -547,13 +549,31 @@ function computePagesFor(sectionIdx, isOpened) {
       });
     }
 
-    // Teil 3: "Du bist unser Fels in der Brandung..."
+    // Teil 3: "Du bist unser Fels in der Brandung..." mit dem gemalten Küstenfelsen-Bild von Sabine
     const part3 = [];
     for (let i = (parisAt >= 0 ? parisAt + 1 : 0); i < splitAt; i++) {
       part3.push({ raw: a[i], idx: i, html: paragraphHtml(a[i], 8, i) });
     }
     if (part3.length) {
-      pack(part3, orn, { meta: { letterPart: 3 } });
+      const felsArt = artHtml(8, {
+        src: 'bilder/fels.jpg',
+        alt: 'Sabine auf den Felsen am Meer in der Abenddämmerung'
+      });
+      const felsStart = paraStartTime(part3[0].idx);
+      if (single) {
+        result.push({
+          image: true,
+          left: felsArt,
+          section: 8,
+          isFelsArt: true,
+          autoAt: Number(Math.max(0.5, felsStart - 0.65).toFixed(2)),
+          audioStart: felsStart
+        });
+      }
+      pack(part3, felsArt, {
+        meta: { letterPart: 3, isFelsPage: !single },
+        firstAutoOverride: single ? Number((felsStart + 3.2).toFixed(2)) : undefined
+      });
     }
 
     // Teil 4: Spa-Geschenk & Unterschrift ("Ich schenke dir..." .. "Dein Brian") + funkelnde Sterne
@@ -618,7 +638,7 @@ function renderPageMarkup(page, sectionIdx, pageIdx, totalPages, isOpened, isPre
   const copyClasses = [
     'copy',
     sectionIdx === 8 && isOpened ? 'letter' : '',
-    (sectionIdx === 0 || sectionIdx === 9 || page.ohana === 'solo' || page.seal) ? 'centered' : ''
+    (sectionIdx === 9 || page.ohana === 'solo' || page.seal) ? 'centered' : ''
   ].filter(Boolean).join(' ');
   const scaleStyle = page.fontScale && page.fontScale < 1 ? ` style="font-size:${page.fontScale}em"` : '';
 
@@ -842,8 +862,9 @@ voice.addEventListener('ended', () => {
   }
   if (n >= 0 && n < 9 && can(1)) {
     nextBtn.classList.remove('nudge');
-    void nextBtn.offsetWidth;
-    nextBtn.classList.add('nudge');
+    requestAnimationFrame(() => {
+      if (n >= 0 && n < 9 && can(1)) nextBtn.classList.add('nudge');
+    });
   }
 });
 voice.addEventListener('timeupdate', syncCuesFromAudio);
@@ -1252,6 +1273,11 @@ function enter(sectionIdx, back = false, skipAudio = false) {
       m.src = `bilder/${num(j)}.jpg`;
       imgCache.push(m);
     }
+  }
+  if (n === 7 || n === 8) {
+    const fm = new Image();
+    fm.src = 'bilder/fels.jpg';
+    imgCache.push(fm);
   }
 }
 
@@ -2551,6 +2577,7 @@ function handleResize() {
         oldPage.ohanaPart ? p.ohanaPart === oldPage.ohanaPart || p.ohana === 'full' :
         oldPage.ohana ? p.ohana === oldPage.ohana || Boolean(p.ohana) :
         oldPage.isParisArt ? p.isParisArt || p.isParisPage :
+        oldPage.isFelsArt ? p.isFelsArt || p.isFelsPage :
         oldPage.isSpaPage && oldPage.image ? p.isSpaPage :
         oldPage.image ? p.image :
         snippet && (p.html || '').replace(/<[^>]*>/g, '').includes(snippet)
