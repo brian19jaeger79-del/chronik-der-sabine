@@ -1019,13 +1019,16 @@ function startSpaHintFallback() {
 }
 
 function maybeSchedulePostLetterTurn() {
-  if (n !== 8 || !opened || !letterAutoAllowed) return;
+  if (n !== 8 || !opened) return;
+  if (voice.ended || (Number.isFinite(voice.duration) && voice.duration > 1 && voice.currentTime >= voice.duration - 0.15)) {
+    letterAudioFinished = true;
+  }
   if (!letterAudioFinished || !spaRevealed) return;
   if (spaNextTimer) return;
   const id = generation;
   spaNextTimer = setTimeout(function attemptTurn() {
     spaNextTimer = null;
-    if (id !== generation || n !== 8 || !opened || !letterAutoAllowed || !letterAudioFinished || !spaRevealed) return;
+    if (id !== generation || n !== 8 || !opened || !letterAudioFinished || !spaRevealed) return;
     if (busy || drag) {
       spaNextTimer = setTimeout(attemptTurn, 220);
       return;
@@ -1041,7 +1044,8 @@ function revealSpaNow() {
   spaRevealed = true;
   spaReady = true;
   applySpaState();
-  // Falls der Brief schon zu Ende vorgelesen wurde -> 4 Sekunden nach Aufdecken automatisch weiterblättern
+  // Fall 2: Sprecher ist schon fertig & Bild wird jetzt angeklickt -> genau 4 Sekunden danach automatisch weiterblättern
+  // (Fall 1: Bild wird während des Vorlesens angeklickt -> erst nach Ende des Sprechers + 4 Sekunden automatisch weiterblättern)
   maybeSchedulePostLetterTurn();
 }
 
@@ -1101,8 +1105,9 @@ function syncCuesFromAudio() {
       applySpaState();
       if (!pages[k]?.isSpaPage && !letterAutoAllowed && can(1)) {
         nextBtn.classList.remove('nudge');
-        void nextBtn.offsetWidth;
-        nextBtn.classList.add('nudge');
+        requestAnimationFrame(() => {
+          if (n === 8 && can(1)) nextBtn.classList.add('nudge');
+        });
       }
     }
     // Automatisches Weiterblättern innerhalb des mehrseitigen Briefes (Abschnitt 08) passend zur Erzählerstimme
@@ -1117,6 +1122,16 @@ function syncCuesFromAudio() {
       if (nextP && typeof nextP.autoAt === 'number' && t >= nextP.autoAt) {
         turn(1, null, 0, true, 0.84, true);
       }
+    }
+    // Safari-Absicherung: Falls timeupdate am Ende der Aufnahme ankommt, Timer für das Weiterblättern absichern
+    if (
+      !letterAudioFinished &&
+      Number.isFinite(voice.duration) &&
+      voice.duration > 5 &&
+      t >= voice.duration - 0.12
+    ) {
+      letterAudioFinished = true;
+      if (spaRevealed) maybeSchedulePostLetterTurn();
     }
   } else if (n === 9) {
     let lit = 0;
@@ -1209,6 +1224,9 @@ function draw(options = {}) {
         e.stopPropagation();
         revealSpaNow();
       };
+    }
+    if (k === pages.length - 1 && spaRevealed && (letterAudioFinished || voice.ended)) {
+      maybeSchedulePostLetterTurn();
     }
   }
 
