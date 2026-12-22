@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#211005">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex,nofollow,noarchive,noimageindex">
+<meta name="googlebot" content="noindex,nofollow,noarchive,noimageindex">
+<title>Die Chronik der Sabine – oder: Der vierte Stern</title>
+<link rel="stylesheet" href="buch.css">
+</head>
+<body class="is-cover">
+<canvas id="table-bg" aria-hidden="true"></canvas>
+<div id="candle-glow" aria-hidden="true"></div>
+<canvas id="ambient" aria-hidden="true"></canvas>
+
+<!-- Mittelalterliche Eingangs-Schriftrolle (raschelt geschlossen, öffnet sich auf Tippen -> "Für Sabine" + iPad-Ton-Check) -->
+<div id="scroll-overlay" role="dialog" aria-modal="true" aria-label="Persönliche Schriftrolle für Sabine">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <filter id="parchment-tex" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.032" numOctaves="4" seed="7" result="noise"/>
+        <feDiffuseLighting in="noise" lighting-color="#fff4d8" surfaceScale="1.6" result="light">
+          <feDistantLight azimuth="48" elevation="62"/>
+        </feDiffuseLighting>
+        <feBlend in="SourceGraphic" in2="light" mode="multiply"/>
+      </filter>
+      <symbol id="scroll-rod-svg" viewBox="0 0 520 44" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="woodRod" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#8b592c"/>
+            <stop offset="22%" stop-color="#693b18"/>
+            <stop offset="56%" stop-color="#3e200a"/>
+            <stop offset="86%" stop-color="#281205"/>
+            <stop offset="100%" stop-color="#190a02"/>
+          </linearGradient>
+          <linearGradient id="brassCap" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fae096"/>
+            <stop offset="26%" stop-color="#d7a042"/>
+            <stop offset="62%" stop-color="#895918"/>
+            <stop offset="100%" stop-color="#4e300a"/>
+          </linearGradient>
+          <linearGradient id="parchRoll" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#d5b176"/>
+            <stop offset="28%" stop-color="#f6e6c3"/>
+            <stop offset="64%" stop-color="#e5c894"/>
+            <stop offset="100%" stop-color="#9e743b"/>
+          </linearGradient>
+        </defs>
+        <!-- Holzstab -->
+        <rect x="26" y="12" width="468" height="20" rx="4" fill="url(#woodRod)"/>
+        <!-- Gedrechselte Messing-Knäufe links -->
+        <ellipse cx="13" cy="22" rx="11" ry="12" fill="url(#brassCap)"/>
+        <rect x="21" y="7" width="9" height="30" rx="3" fill="url(#brassCap)"/>
+        <rect x="30" y="9" width="7" height="26" rx="2" fill="url(#woodRod)"/>
+        <rect x="37" y="6" width="8" height="32" rx="3" fill="url(#brassCap)"/>
+        <!-- Gedrechselte Messing-Knäufe rechts -->
+        <ellipse cx="507" cy="22" rx="11" ry="12" fill="url(#brassCap)"/>
+        <rect x="490" y="7" width="9" height="30" rx="3" fill="url(#brassCap)"/>
+        <rect x="483" y="9" width="7" height="26" rx="2" fill="url(#woodRod)"/>
+        <rect x="475" y="6" width="8" height="32" rx="3" fill="url(#brassCap)"/>
+        <!-- Plastisch aufgerollte Pergament-Wicklung über dem Holzstab -->
+        <rect x="52" y="6" width="416" height="32" rx="14" fill="url(#parchRoll)"/>
+        <path d="M52 14 Q260 10 468 14" stroke="#fff6df" stroke-opacity="0.48" stroke-width="1.5" fill="none"/>
+        <path d="M52 33 Q260 36 468 33" stroke="#6f4818" stroke-opacity="0.45" stroke-width="1.6" fill="none"/>
+      </symbol>
+    </defs>
+  </svg>
+  <div id="scroll-wrap" class="is-closed">
+    <div class="scroll-rod scroll-rod-top" aria-hidden="true"><svg viewBox="0 0 520 44" preserveAspectRatio="none"><use href="#scroll-rod-svg"/></svg></div>
+    <div id="scroll-body">
+      <div class="scroll-paper-bg" aria-hidden="true"></div>
+      <button type="button" id="scroll-closed-hit" aria-label="Schriftrolle öffnen">
+        <span class="scroll-ribbon" aria-hidden="true">
+          <span class="scroll-wax">
+            <svg viewBox="0 0 64 64" fill="currentColor">
+              <circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.5"/>
+              <g transform="translate(22 10) scale(0.5)"><path d="M20 0L23 19L35 10L26 22L40 26L26 29L35 42L23 33L20 52L17 33L5 42L14 29L0 26L14 22L5 10L17 19Z"/></g>
+              <g transform="translate(9 26) scale(0.36)"><path d="M20 0L23 19L35 10L26 22L40 26L26 29L35 42L23 33L20 52L17 33L5 42L14 29L0 26L14 22L5 10L17 19Z"/></g>
+              <g transform="translate(41 26) scale(0.36)"><path d="M20 0L23 19L35 10L26 22L40 26L26 29L35 42L23 33L20 52L17 33L5 42L14 29L0 26L14 22L5 10L17 19Z"/></g>
+              <g transform="translate(24.5 34) scale(0.38)"><path d="M20 0L23 19L35 10L26 22L40 26L26 29L35 42L23 33L20 52L17 33L5 42L14 29L0 26L14 22L5 10L17 19Z"/></g>
+            </svg>
+          </span>
+        </span>
+      </button>
+      <div id="scroll-content" hidden>
+        <div class="scroll-frame">
+          <div class="scroll-orn-top" aria-hidden="true">
+            <svg viewBox="0 0 180 24" fill="none" stroke="currentColor" stroke-width="1.2">
+              <path d="M8 12Q38 2 68 12T42 15M172 12Q142 2 112 12T138 15M26 12H154M90 3L98 12L90 21L82 12Z"/>
+            </svg>
+          </div>
+          <h2 class="scroll-title">Für Sabine</h2>
+          <p class="scroll-audio-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <path d="M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
+            </svg>
+            <span>Bitte schalte den Ton am iPad ein.</span>
+          </p>
+          <div class="scroll-actions">
+            <button type="button" id="scroll-continue">Weiter zum Buch</button>
+            <button type="button" id="scroll-sound-test">Ton kurz prüfen</button>
+          </div>
+          <div id="scroll-sound-status" class="scroll-sound-status" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+    <div class="scroll-rod scroll-rod-bottom" aria-hidden="true"><svg viewBox="0 0 520 44" preserveAspectRatio="none"><use href="#scroll-rod-svg"/></svg></div>
+  </div>
+  <button type="button" id="scroll-tap-hint">Tippe auf die Schriftrolle</button>
+</div>
+
+<main>
+  <button id="cover" type="button" aria-label="Die Chronik der Sabine öffnen">
+    <span class="emboss">
+      <span id="crest"></span>
+      <span class="small">Die Chronik der</span>
+      <strong>Sabine</strong>
+      <em>oder: Der vierte Stern</em>
+      <span class="inlay" aria-hidden="true"></span>
+      <span class="flourish" aria-hidden="true">
+        <svg viewBox="0 0 100 24" fill="none" stroke="currentColor" stroke-width="1.2">
+          <path d="M1 12Q18 3 35 12T21 14M99 12Q82 3 65 12T79 14M15 12H85M50 3L58 12L50 21L42 12Z"/>
+        </svg>
+      </span>
+    </span>
+  </button>
+  <section id="book" hidden aria-label="Aufgeschlagenes Buch">
+    <div id="spread" aria-live="polite"></div>
+    <button id="prev" type="button" aria-label="Vorherige Seite" title="Vorherige Seite">‹</button>
+    <button id="next" type="button" aria-label="Nächste Seite" title="Nächste Seite">›</button>
+    <div id="corner-cue" class="corner-cue" hidden aria-hidden="true"></div>
+  </section>
+</main>
+<footer>
+  <nav hidden aria-label="Buch- und Audiosteuerung">
+    <button id="home" type="button" title="Zum Einband" aria-label="Buch schließen und zum Einband zurückkehren">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M4 20V4Q4 2 7 2H20V18H7Q2 18 5 22H20M8 2V18M11 7H17"/>
+      </svg><span id="close-label" hidden>Zuklappen</span>
+    </button>
+    <button id="pause" type="button" title="Wiedergabe pausieren oder fortsetzen" aria-label="Wiedergabe starten oder pausieren">
+      <span class="waves" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span id="pause-label">Abspielen</span>
+    </button>
+    <button id="repeat" type="button" title="Abschnitt noch einmal hören" aria-label="Aktuellen Abschnitt noch einmal hören">Noch einmal</button>
+    <button id="mute" type="button" title="Ton aus- oder einschalten" aria-label="Ton ausschalten">Ton aus</button>
+    <button id="fs" type="button" hidden title="Vollbild" aria-label="Vollbild">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+      </svg>
+    </button>
+  </nav>
+</footer>
+<div id="finale" tabindex="-1" hidden role="dialog" aria-modal="true" aria-labelledby="greeting">
+  <canvas id="finale-sparks" aria-hidden="true"></canvas>
+  <div id="greeting">
+    <span class="greet-line greet-1"></span>
+    <em class="greet-line greet-2"></em>
+    <svg class="greet-flourish" viewBox="0 0 320 42" fill="none" aria-hidden="true">
+      <path class="flourish-stroke" d="M18 24 C 66 6, 114 38, 160 20 C 206 2, 254 36, 302 18" stroke="url(#goldStroke)" stroke-width="2.2" stroke-linecap="round"/>
+      <path class="flourish-star" d="M160 7 L162.4 17.6 L173 20 L162.4 22.4 L160 33 L157.6 22.4 L147 20 L157.6 17.6 Z" fill="#ffe6a0"/>
+      <defs>
+        <linearGradient id="goldStroke" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#d59430" stop-opacity="0.25"/>
+          <stop offset="30%" stop-color="#ffe9a6"/>
+          <stop offset="50%" stop-color="#fff8d6"/>
+          <stop offset="70%" stop-color="#e3a23d"/>
+          <stop offset="100%" stop-color="#d59430" stop-opacity="0.25"/>
+        </linearGradient>
+      </defs>
+    </svg>
+  </div>
+  <button type="button" id="restart">Zum Einband</button>
+</div>
+<audio id="voice" preload="auto" playsinline webkit-playsinline x-webkit-airplay="deny" hidden></audio>
+<script src="text.js"></script>
+<script src="buch.js"></script>
+</body>
+</html>
