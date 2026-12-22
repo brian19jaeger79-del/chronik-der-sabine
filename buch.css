@@ -73,7 +73,7 @@ body {
   height: 100%;
   pointer-events: none;
   z-index: 0;
-  transform-origin: 50% 42%;
+  transform-origin: 50% 50%;
   will-change: transform;
 }
 
@@ -127,19 +127,18 @@ main {
   perspective: 1850px;
   position: relative;
   z-index: 2;
+  isolation: isolate;
 }
 
 footer {
-  height: 58px;
+  height: 54px;
   color: #ffe4ae;
   text-shadow: 0 2px 3px #160800;
   position: relative;
-  z-index: 3;
+  z-index: 12;
   flex-shrink: 0;
-  transition: height 0.4s ease;
-}
-body.is-cover footer {
-  height: 16px;
+  isolation: isolate;
+  transform: translateZ(0);
 }
 footer button {
   padding: 0 13px;
@@ -1629,7 +1628,7 @@ p:last-child {
   z-index: 20;
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse, rgba(28, 12, 2, 0.76), rgba(14, 6, 1, 0.54));
+  background: radial-gradient(ellipse 68% 60% at 50% 50%, rgba(24, 10, 2, 0.62), rgba(14, 6, 1, 0.34));
   animation: dusk 1.8s ease-out both;
 }
 #finale-sparks {

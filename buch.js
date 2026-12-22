@@ -182,6 +182,8 @@ let finalLumiShown = false;
 let finalLumiSettled = false;
 let cueFrame = 0;
 let finaleSparksRaf = 0;
+let closedBookScale = 1;
+let seekToken = 0;
 
 const previewAudio = new Audio();
 previewAudio.muted = true;
@@ -244,29 +246,30 @@ function sized() {
 
   let bw, bh;
   if (single) {
+    closedBookScale = 1;
     bw = Math.min(w * 0.992, h * 0.78);
     bh = Math.min(h * 0.985, bw * 1.62);
   } else {
-    // Großzügige, gut lesbare Buchgröße (auf iPad / 4:3 höher & breiter, damit Kapitel sauber auf eine Doppelseite passen)
+    // Maximale, perfekt lesbare Buchgröße im aufgeklappten Zustand (nach dem flüssigen Reinzoomen)
     const ratio = w / Math.max(1, h);
-    const widthFactor = matchMedia('(pointer: coarse)').matches
-      ? (ratio < 1.56 ? 0.85 : 0.78)
-      : (ratio > 1.5 ? 0.70 : 0.80);
+    const widthFactor = ratio < 1.56 ? 0.91 : 0.79;
     bw = Math.min(w * widthFactor, h * 1.44);
     bh = Math.min(h * 0.94, bw / 1.48);
     bw = bh * 1.48;
+    // Im geschlossenen Start-/Endzustand liegt das Buch etwas kleiner mittig auf dem herausgezoomten Tisch
+    closedBookScale = ratio < 1.56 ? 0.66 : 0.76;
   }
 
   book.style.width = Math.round(bw) + 'px';
   book.style.height = Math.round(bh) + 'px';
 
-  // Geschlossenen Einband exakt auf eine halbe Buchbreite (bzw. Einzelbreite) abstimmen -> 0px Sprung beim Aufklappen!
+  // Geschlossenen Einband exakt auf das Startmaß von animateCover (closedBookScale) abstimmen -> 0px Sprung!
   if (single) {
     cover.style.width = Math.round(bw) + 'px';
     cover.style.height = Math.round(bh) + 'px';
   } else {
-    cover.style.width = Math.round(bw * 0.5) + 'px';
-    cover.style.height = Math.round(bh) + 'px';
+    cover.style.width = Math.round(bw * 0.5 * closedBookScale) + 'px';
+    cover.style.height = Math.round(bh * closedBookScale) + 'px';
   }
 
   let fontSize;
@@ -275,7 +278,7 @@ function sized() {
   } else if (compactLand) {
     fontSize = Math.max(15, Math.min(18.5, bw * 0.024));
   } else {
-    fontSize = Math.max(15.5, Math.min(24.5, Math.min(bw * 0.0178, bh * 0.0282)));
+    fontSize = Math.max(15.5, Math.min(24.5, Math.min(bw * 0.0176, bh * 0.0278)));
   }
   book.style.setProperty('--size', fontSize.toFixed(2) + 'px');
 }
@@ -701,6 +704,7 @@ function stopVoice(keepPipeline = false) {
   cancelAnimationFrame(cueFrame);
   cueFrame = 0;
   serial++;
+  seekToken++;
   autoplayBlocked = false;
   voice.pause();
   if (!keepPipeline) {
@@ -714,23 +718,44 @@ function stopVoice(keepPipeline = false) {
 function seekVoiceTo(targetSec, resumeIfUnmuted = true) {
   if (missing || !voice.getAttribute('src')) return;
   const sec = Math.max(0, Number(targetSec) || 0);
-  const id = serial;
-  const applySeek = () => {
-    if (id !== serial) return;
+  const mySeek = ++seekToken;
+
+  const trySetTime = () => {
+    if (mySeek !== seekToken) return false;
     try {
       const maxT = Number.isFinite(voice.duration) && voice.duration > 0.5 ? voice.duration - 0.15 : sec;
-      voice.currentTime = Math.min(sec, maxT);
-    } catch (_) {}
+      const clamped = Math.min(sec, maxT);
+      if (Math.abs(voice.currentTime - clamped) > 0.35 || clamped === 0) {
+        voice.currentTime = clamped;
+      }
+      return Math.abs(voice.currentTime - clamped) <= 0.6;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  const finalize = () => {
+    if (mySeek !== seekToken) return;
+    const ok = trySetTime();
+    if (!ok && sec > 0) {
+      // iPad Safari: falls Byte-Range erst beim canplay vollständig seekbar ist, einmal sauber nachsetzen
+      voice.addEventListener('canplay', () => {
+        if (mySeek !== seekToken) return;
+        trySetTime();
+        syncCuesFromAudio();
+      }, { once: true });
+    }
     if (resumeIfUnmuted && !muted && (voice.paused || voice.ended)) {
       playVoice();
     }
     syncCuesFromAudio();
     ui();
   };
+
   if (voice.readyState >= 1) {
-    applySeek();
+    finalize();
   } else {
-    voice.addEventListener('loadedmetadata', applySeek, { once: true });
+    voice.addEventListener('loadedmetadata', finalize, { once: true });
   }
 }
 
@@ -741,17 +766,24 @@ function startSectionAudio(sectionIdx, isOpened, startTime = 0) {
   }
   // Auf iPad/Safari kein removeAttribute+load vor direktem Quellenwechsel -> verhindert Media-Session-Flash im Vollbild!
   stopVoice(true);
+  const mySeek = ++seekToken;
   voice.src = `audio/${num(sectionIdx)}.mp3`;
+  try { voice.currentTime = 0; } catch (_) {}
+
   if (startTime > 0) {
-    const id = serial;
-    voice.addEventListener('loadedmetadata', () => {
-      if (id !== serial) return;
+    const applyStartSeek = () => {
+      if (mySeek !== seekToken) return;
       try {
         const maxT = Number.isFinite(voice.duration) && voice.duration > 0.5 ? voice.duration - 0.15 : startTime;
-        voice.currentTime = Math.min(startTime, maxT);
+        const clamped = Math.min(startTime, maxT);
+        if (Math.abs(voice.currentTime - clamped) > 0.35) {
+          voice.currentTime = clamped;
+        }
       } catch (_) {}
       syncCuesFromAudio();
-    }, { once: true });
+    };
+    voice.addEventListener('loadedmetadata', applyStartSeek, { once: true });
+    voice.addEventListener('canplay', applyStartSeek, { once: true });
   }
   if (!muted) {
     playVoice();
@@ -1498,8 +1530,10 @@ function finishStory() {
 function showClosedCover() {
   n = -1;
   busy = false;
+  document.body.classList.add('is-cover');
   book.hidden = nav.hidden = true;
   cover.hidden = false;
+  cover.classList.add('is-enchanted');
   sized();
   setTableZoom(1);
   // Die letzten gesprochenen Worte vollständig ausklingen lassen.
@@ -1583,9 +1617,10 @@ function animateCover(closing) {
     stage.append(baseRight, lid);
     main.append(stage);
 
-    const duration = closing ? 2050 : 1180;
+    const duration = closing ? 2050 : 1260;
     const fromTime = performance.now();
     const openZoom = computeOpenTableZoom();
+    const startScale = closedBookScale;
     cancelTableZoomAnim();
 
     function tickOpen(now) {
@@ -1604,9 +1639,10 @@ function animateCover(closing) {
 
       const angle = -eased * 180;
       const shiftX = -25 * (1 - eased);
+      const bookScale = startScale + (1 - startScale) * eased;
       const lift = Math.sin(eased * Math.PI);
 
-      stage.style.transform = `translateX(${shiftX.toFixed(2)}%)`;
+      stage.style.transform = `scale(${bookScale.toFixed(4)}) translateX(${shiftX.toFixed(2)}%)`;
       lid.style.transform = `rotateY(${angle.toFixed(2)}deg)`;
 
       frontShade.style.background = `linear-gradient(90deg, rgba(16,8,2,${(0.08 + lift * 0.25).toFixed(3)}) 0%, rgba(255,235,180,${(lift * 0.14).toFixed(3)}) 45%, rgba(12,6,1,${(lift * 0.34).toFixed(3)}) 100%)`;
@@ -2543,7 +2579,7 @@ const SRC_TABLE_W = 1672;
 const SRC_TABLE_H = 941;
 const SLICE_L = 385;   // Links: Kerze, Torte, Tannenzweige (immer 100 % proportional, nie oval)
 const SLICE_R = 437;   // Rechts: Ingwertee, Ingwer, Kompass, Tannenzweige (immer 100 % proportional)
-const TABLE_ORIGIN_Y = 0.42;
+const TABLE_ORIGIN_Y = 0.5;
 
 // Original-Pixelkoordinaten in assets/Tisch.webp (1672x941)
 const CANDLE_SRC = { x: 140.8, y: 0.104 * SRC_TABLE_H, side: 'left' };
@@ -2555,19 +2591,61 @@ let tableImgReady = false;
 const tableImg = new Image();
 tableImg.src = 'assets/Tisch.webp';
 const tableBgCtx = tableBgCanvas ? tableBgCanvas.getContext('2d') : null;
+const featherCanvas = document.createElement('canvas');
+const featherCtx = featherCanvas.getContext('2d');
 
 function getTableMetrics(vw, vh) {
   const aspect = vw / Math.max(1, vh);
-  // Auf breiten 16:9 / Ultrawide-Bildschirmen verbreitern wir NUR die reine Holzmitte;
-  // auf iPad (4:3 / 1.44), 16:10 und Hochformat skalieren wir immer 100 % proportional (sx === sy)!
-  const extraWood = aspect >= 1.72 ? Math.max(220, Math.round(SRC_TABLE_H * aspect - SRC_TABLE_W)) : 0;
-  const curW = SRC_TABLE_W + extraWood;
-  const s = Math.max(vw / curW, vh / SRC_TABLE_H);
-  const drawW = curW * s;
+  // Hochformat (Smartphone): klassischer proportionaler Cover-Zuschnitt
+  if (vw <= vh) {
+    const s = Math.max(vw / SRC_TABLE_W, vh / SRC_TABLE_H);
+    const drawW = SRC_TABLE_W * s;
+    const drawH = SRC_TABLE_H * s;
+    return {
+      mode: 'cover',
+      extraWood: 0,
+      curW: SRC_TABLE_W,
+      s,
+      drawW,
+      drawH,
+      ox: (vw - drawW) * 0.5,
+      oy: (vh - drawH) * 0.5
+    };
+  }
+  // Sehr breites Querformat (16:9 / Ultrawide): 3-Slice-Holzmitte, immer 1:1 proportional (sx === sy)
+  if (aspect >= 1.72) {
+    const extraWood = Math.max(220, Math.round(SRC_TABLE_H * aspect - SRC_TABLE_W));
+    const curW = SRC_TABLE_W + extraWood;
+    const s = Math.max(vw / curW, vh / SRC_TABLE_H);
+    const drawW = curW * s;
+    const drawH = SRC_TABLE_H * s;
+    return {
+      mode: 'wide',
+      extraWood,
+      curW,
+      s,
+      drawW,
+      drawH,
+      ox: (vw - drawW) * 0.5,
+      oy: (vh - drawH) * 0.5
+    };
+  }
+  // iPad Querformat (4:3 / 1,44) & 16:10 Laptop:
+  // Kompletter Tisch in voller Breite sichtbar (ganze Kerze, ganze Torte, ganzes Teeglas, 100 % rund!),
+  // oben & unten nahtlos mit echter Walnussholz-Maserung ergänzt!
+  const s = vw / SRC_TABLE_W;
+  const drawW = vw;
   const drawH = SRC_TABLE_H * s;
-  const ox = (vw - drawW) * 0.5;
-  const oy = (vh - drawH) * 0.5;
-  return { extraWood, curW, s, drawW, drawH, ox, oy };
+  return {
+    mode: 'fitWidth',
+    extraWood: 0,
+    curW: SRC_TABLE_W,
+    s,
+    drawW,
+    drawH,
+    ox: 0,
+    oy: (vh - drawH) * 0.5
+  };
 }
 
 function renderWideTable() {
@@ -2584,12 +2662,63 @@ function renderWideTable() {
   tableBgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   tableBgCtx.imageSmoothingEnabled = true;
   tableBgCtx.imageSmoothingQuality = 'high';
-  tableBgCtx.fillStyle = '#211005';
+  tableBgCtx.fillStyle = '#1b0c04';
   tableBgCtx.fillRect(0, 0, vw, vh);
 
   const m = getTableMetrics(vw, vh);
-  if (m.extraWood <= 0) {
-    // 100 % proportionale Darstellung (kein Strecken auf iPad / 4:3 / 16:10!)
+
+  if (m.mode === 'fitWidth') {
+    // 1) Durchgehende echte Walnussholz-Planken über die gesamte Höhe (nahtlos oben & unten auf 4:3-iPad)
+    const plankSrcX = 410;
+    const plankSrcW = 850;
+    const plankSrcY = 170;
+    const plankSrcH = 600;
+    tableBgCtx.drawImage(tableImg, plankSrcX, plankSrcY, plankSrcW, plankSrcH, 0, 0, vw, vh);
+    // Sanfte dunkle Rand-Vignette oben & unten (gemütliches Kerzenlicht-Ambiente)
+    const edgeShade = tableBgCtx.createLinearGradient(0, 0, 0, vh);
+    edgeShade.addColorStop(0, 'rgba(12, 5, 1, 0.52)');
+    edgeShade.addColorStop(0.22, 'rgba(12, 5, 1, 0.08)');
+    edgeShade.addColorStop(0.78, 'rgba(12, 5, 1, 0.08)');
+    edgeShade.addColorStop(1, 'rgba(12, 5, 1, 0.54)');
+    tableBgCtx.fillStyle = edgeShade;
+    tableBgCtx.fillRect(0, 0, vw, vh);
+
+    // 2) Komplettes Original-Tischbild 1:1 proportional in die Mitte setzen mit weichem Übergang oben/unten
+    if (m.oy > 2 && featherCtx) {
+      const fw = Math.max(1, Math.round(m.drawW * dpr));
+      const fh = Math.max(1, Math.round(m.drawH * dpr));
+      if (featherCanvas.width !== fw || featherCanvas.height !== fh) {
+        featherCanvas.width = fw;
+        featherCanvas.height = fh;
+      }
+      featherCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      featherCtx.globalCompositeOperation = 'source-over';
+      featherCtx.clearRect(0, 0, m.drawW, m.drawH);
+      featherCtx.imageSmoothingEnabled = true;
+      featherCtx.imageSmoothingQuality = 'high';
+      featherCtx.drawImage(tableImg, 0, 0, SRC_TABLE_W, SRC_TABLE_H, 0, 0, m.drawW, m.drawH);
+
+      // Weiche vertikale Ausblendung der obersten & untersten 24 px -> unsichtbarer Übergang ins Holz!
+      const fadePx = Math.min(28, m.drawH * 0.06);
+      const fadeFrac = fadePx / Math.max(1, m.drawH);
+      const maskGrad = featherCtx.createLinearGradient(0, 0, 0, m.drawH);
+      maskGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      maskGrad.addColorStop(fadeFrac, 'rgba(0,0,0,1)');
+      maskGrad.addColorStop(1 - fadeFrac, 'rgba(0,0,0,1)');
+      maskGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      featherCtx.globalCompositeOperation = 'destination-in';
+      featherCtx.fillStyle = maskGrad;
+      featherCtx.fillRect(0, 0, m.drawW, m.drawH);
+      featherCtx.globalCompositeOperation = 'source-over';
+
+      tableBgCtx.drawImage(featherCanvas, 0, 0, fw, fh, m.ox, m.oy, m.drawW, m.drawH);
+    } else {
+      tableBgCtx.drawImage(tableImg, 0, 0, SRC_TABLE_W, SRC_TABLE_H, m.ox, m.oy, m.drawW, m.drawH);
+    }
+    return;
+  }
+
+  if (m.mode === 'cover') {
     tableBgCtx.drawImage(tableImg, 0, 0, SRC_TABLE_W, SRC_TABLE_H, m.ox, m.oy, m.drawW, m.drawH);
     return;
   }
@@ -2619,14 +2748,14 @@ function computeOpenTableZoom() {
   const vh = window.innerHeight;
   if (single || vw <= vh) return 1;
   const m = getTableMetrics(vw, vh);
-  const bw = book.clientWidth || vw * 0.70;
+  const bw = book.clientWidth || vw * 0.80;
   const bookHalfPx = bw * 0.5 + vw * 0.014;
   // Abstand vom Tisch-Mittelpunkt zum rechten Rand des Tortentellers (328px) bzw. linken Rand des Teeglases (1341px)
   const plateRightX = m.ox + 328 * m.s;
   const teaLeftX = m.ox + (1341 + m.extraWood) * m.s;
   const clearHalfPx = Math.max(80, Math.min(vw * 0.5 - plateRightX, teaLeftX - vw * 0.5));
   const needed = bookHalfPx / clearHalfPx;
-  return Math.max(1.06, Math.min(1.24, needed));
+  return Math.max(1.20, Math.min(1.56, needed));
 }
 
 function setTableZoom(z) {
