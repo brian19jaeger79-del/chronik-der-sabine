@@ -247,11 +247,14 @@ function sized() {
     bw = Math.min(w * 0.992, h * 0.78);
     bh = Math.min(h * 0.985, bw * 1.62);
   } else {
-    // Großzügige, gut lesbare Buchbreite — liegt dank verbreitertem Tisch & sanftem Zoom sauber zwischen Torte und Teeglas
-    const widthFactor = matchMedia('(pointer: coarse)').matches ? 0.77 : (w / h > 1.38 ? 0.70 : 0.78);
-    bw = Math.min(w * widthFactor, h * 1.48);
-    bh = Math.min(h * 0.91, bw / 1.53);
-    bw = bh * 1.53;
+    // Großzügige, gut lesbare Buchgröße (auf iPad / 4:3 höher & breiter, damit Kapitel sauber auf eine Doppelseite passen)
+    const ratio = w / Math.max(1, h);
+    const widthFactor = matchMedia('(pointer: coarse)').matches
+      ? (ratio < 1.56 ? 0.85 : 0.78)
+      : (ratio > 1.5 ? 0.70 : 0.80);
+    bw = Math.min(w * widthFactor, h * 1.44);
+    bh = Math.min(h * 0.94, bw / 1.48);
+    bw = bh * 1.48;
   }
 
   book.style.width = Math.round(bw) + 'px';
@@ -270,9 +273,9 @@ function sized() {
   if (single) {
     fontSize = Math.max(17, Math.min(22, bw * 0.044));
   } else if (compactLand) {
-    fontSize = Math.max(15.5, Math.min(18.5, bw * 0.025));
+    fontSize = Math.max(15, Math.min(18.5, bw * 0.024));
   } else {
-    fontSize = Math.max(17.5, Math.min(25, bw * 0.0182));
+    fontSize = Math.max(15.5, Math.min(24.5, Math.min(bw * 0.0178, bh * 0.0282)));
   }
   book.style.setProperty('--size', fontSize.toFixed(2) + 'px');
 }
@@ -367,8 +370,23 @@ function computePagesFor(sectionIdx, isOpened) {
   const limit = Math.max(120, probe.clientHeight - 4);
 
   function fits(html) {
+    holder.style.fontSize = '';
     holder.innerHTML = html;
     return holder.scrollHeight <= limit;
+  }
+
+  function fitSingleSpread(fullHtml) {
+    if (single) return null;
+    for (const scale of [1, 0.94, 0.89, 0.84, 0.80]) {
+      holder.style.fontSize = scale === 1 ? '' : (scale + 'em');
+      holder.innerHTML = fullHtml;
+      if (holder.scrollHeight <= limit) {
+        holder.style.fontSize = '';
+        return scale;
+      }
+    }
+    holder.style.fontSize = '';
+    return null;
   }
 
   function paraStartTime(idx) {
@@ -466,15 +484,28 @@ function computePagesFor(sectionIdx, isOpened) {
 
   if (sectionIdx === 0) {
     const items = a.slice(1).map((raw, i) => ({ raw, idx: i + 1, html: paragraphHtml(raw, 0, i + 1) }));
-    pack(items, centerHtml(titleHtml() + stars(0)), {
-      heading: single ? titleHtml() + stars(0) : ''
-    });
+    const left0 = centerHtml(titleHtml() + stars(0));
+    const all0 = items.map(x => x.html).join('');
+    const sc0 = !single ? fitSingleSpread(all0) : null;
+    if (sc0 !== null) {
+      result.push({ left: left0, html: all0, section: 0, fontScale: sc0 });
+    } else {
+      pack(items, left0, {
+        heading: single ? titleHtml() + stars(0) : ''
+      });
+    }
   } else if (sectionIdx === 9) {
     const items = a.slice(0, -1).map((raw, i) => ({ raw, idx: i, html: paragraphHtml(raw, 9, i) }));
-    pack(items, orn, {
-      heading: single ? stars(9, 'final-stars') : '',
-      meta: { isFinal: true }
-    });
+    const all9 = items.map(x => x.html).join('');
+    const sc9 = !single ? fitSingleSpread(all9) : null;
+    if (sc9 !== null) {
+      result.push({ left: orn, html: all9, section: 9, isFinal: true, fontScale: sc9, autoAt: 0, audioStart: 0 });
+    } else {
+      pack(items, orn, {
+        heading: single ? stars(9, 'final-stars') : '',
+        meta: { isFinal: true }
+      });
+    }
   } else if (sectionIdx === 8 && !isOpened) {
     result.push({ left: orn, html: envelopeHtml(), seal: true, section: 8 });
   } else if (sectionIdx === 8) {
@@ -547,8 +578,9 @@ function computePagesFor(sectionIdx, isOpened) {
     if (single) result.push({ image: true, left: imgArt, section: 7, audioStart: 0 });
 
     const combinedHtml = ohanaFullHtml(a);
-    if (fits(combinedHtml)) {
-      result.push({ left: imgArt, html: combinedHtml, ohana: 'full', section: 7, audioStart: 0 });
+    const sc7 = !single ? fitSingleSpread(combinedHtml) : (fits(combinedHtml) ? 1 : null);
+    if (sc7 !== null) {
+      result.push({ left: imgArt, html: combinedHtml, ohana: 'full', section: 7, audioStart: 0, fontScale: sc7 });
     } else {
       const introItems = a.slice(0, 2).map((raw, i) => ({ raw, idx: i, html: paragraphHtml(raw, 7, i) }));
       pack(introItems, imgArt, { meta: { ohanaPart: 'intro', audioStart: 0 } });
@@ -560,7 +592,13 @@ function computePagesFor(sectionIdx, isOpened) {
     const imgArt = artHtml(sectionIdx);
     if (single) result.push({ image: true, left: imgArt, section: sectionIdx });
     const items = a.map((raw, i) => ({ raw, idx: i, html: paragraphHtml(raw, sectionIdx, i) }));
-    pack(items, imgArt);
+    const allHtml = items.map(x => x.html).join('');
+    const sc = !single ? fitSingleSpread(allHtml) : null;
+    if (sc !== null) {
+      result.push({ left: imgArt, html: allHtml, section: sectionIdx, fontScale: sc });
+    } else {
+      pack(items, imgArt);
+    }
   }
 
   probe.remove();
@@ -579,8 +617,9 @@ function renderPageMarkup(page, sectionIdx, pageIdx, totalPages, isOpened, isPre
     sectionIdx === 8 && isOpened ? 'letter' : '',
     (sectionIdx === 0 || sectionIdx === 9 || page.ohana === 'solo' || page.seal) ? 'centered' : ''
   ].filter(Boolean).join(' ');
+  const scaleStyle = page.fontScale && page.fontScale < 1 ? ` style="font-size:${page.fontScale}em"` : '';
 
-  const right = page.image ? '' : `<div class="folio"><div class="${copyClasses}">${page.html}</div></div>`;
+  const right = page.image ? '' : `<div class="folio"><div class="${copyClasses}"${scaleStyle}>${page.html}</div></div>`;
   const showTip = !isPreview && !hasTurnedOnce && sectionIdx === 0 && pageIdx === totalPages - 1;
   const tipHtml = showTip ? '<span class="tip">Zum Umblättern die Seite ziehen.</span>' : '';
   return left + right + tipHtml;
@@ -2502,16 +2541,13 @@ if (document.fonts && document.fonts.ready) {
 
 const SRC_TABLE_W = 1672;
 const SRC_TABLE_H = 941;
-const SLICE_L = 385;   // Links: Kerze, Torte, Tannenzweige (100 % unverzerrt)
-const SLICE_R = 437;   // Rechts: Ingwertee, Ingwer, Kompass, Tannenzweige (100 % unverzerrt)
-const EXTRA_WOOD = 270; // Zusätzliche reine Holzmaserung in der Mitte
-const TABLE_W = SRC_TABLE_W + EXTRA_WOOD; // 1942
-const TABLE_H = SRC_TABLE_H;              // 941
+const SLICE_L = 385;   // Links: Kerze, Torte, Tannenzweige (immer 100 % proportional, nie oval)
+const SLICE_R = 437;   // Rechts: Ingwertee, Ingwer, Kompass, Tannenzweige (immer 100 % proportional)
 const TABLE_ORIGIN_Y = 0.42;
 
-// Exakte Koordinaten auf dem verbreiterten 1942x941-Tisch
-const CANDLE_POS = { x: 140.8 / TABLE_W, y: 0.104 };
-const TEA_POS = { x: (1458 + EXTRA_WOOD) / TABLE_W, y: 0.355 };
+// Original-Pixelkoordinaten in assets/Tisch.webp (1672x941)
+const CANDLE_SRC = { x: 140.8, y: 0.104 * SRC_TABLE_H, side: 'left' };
+const TEA_SRC = { x: 1458, y: 0.355 * SRC_TABLE_H, side: 'right' };
 
 let tableZoom = 1;
 let tableZoomRaf = 0;
@@ -2519,6 +2555,20 @@ let tableImgReady = false;
 const tableImg = new Image();
 tableImg.src = 'assets/Tisch.webp';
 const tableBgCtx = tableBgCanvas ? tableBgCanvas.getContext('2d') : null;
+
+function getTableMetrics(vw, vh) {
+  const aspect = vw / Math.max(1, vh);
+  // Auf breiten 16:9 / Ultrawide-Bildschirmen verbreitern wir NUR die reine Holzmitte;
+  // auf iPad (4:3 / 1.44), 16:10 und Hochformat skalieren wir immer 100 % proportional (sx === sy)!
+  const extraWood = aspect >= 1.72 ? Math.max(220, Math.round(SRC_TABLE_H * aspect - SRC_TABLE_W)) : 0;
+  const curW = SRC_TABLE_W + extraWood;
+  const s = Math.max(vw / curW, vh / SRC_TABLE_H);
+  const drawW = curW * s;
+  const drawH = SRC_TABLE_H * s;
+  const ox = (vw - drawW) * 0.5;
+  const oy = (vh - drawH) * 0.5;
+  return { extraWood, curW, s, drawW, drawH, ox, oy };
+}
 
 function renderWideTable() {
   if (!tableBgCanvas || !tableBgCtx || !tableImgReady) return;
@@ -2537,34 +2587,25 @@ function renderWideTable() {
   tableBgCtx.fillStyle = '#211005';
   tableBgCtx.fillRect(0, 0, vw, vh);
 
-  const srcMidW = SRC_TABLE_W - SLICE_L - SLICE_R;
-  const dstMidW = srcMidW + EXTRA_WOOD;
-
-  let ox = 0;
-  let oy = 0;
-  let sx, sy;
-  if (vw > vh) {
-    sx = vw / TABLE_W;
-    sy = vh / TABLE_H;
-  } else {
-    const s = Math.max(vw / TABLE_W, vh / TABLE_H);
-    sx = s;
-    sy = s;
-    ox = (vw - TABLE_W * s) * 0.5;
-    oy = (vh - TABLE_H * s) * 0.5;
+  const m = getTableMetrics(vw, vh);
+  if (m.extraWood <= 0) {
+    // 100 % proportionale Darstellung (kein Strecken auf iPad / 4:3 / 16:10!)
+    tableBgCtx.drawImage(tableImg, 0, 0, SRC_TABLE_W, SRC_TABLE_H, m.ox, m.oy, m.drawW, m.drawH);
+    return;
   }
 
-  const drawH = TABLE_H * sy;
-  const dL = SLICE_L * sx;
-  const dM = dstMidW * sx;
-  const dR = SLICE_R * sx;
+  const srcMidW = SRC_TABLE_W - SLICE_L - SLICE_R;
+  const dstMidW = srcMidW + m.extraWood;
+  const dL = SLICE_L * m.s;
+  const dM = dstMidW * m.s;
+  const dR = SLICE_R * m.s;
 
-  // 1) Linker Bereich (Kerze, Schokoladentorte, Teller) – unverzerrt
-  tableBgCtx.drawImage(tableImg, 0, 0, SLICE_L, SRC_TABLE_H, ox, oy, dL + 0.8, drawH);
-  // 2) Mittlere reine Holzplanken – sanft verbreitert (unsichtbar entlang der horizontalen Maserung)
-  tableBgCtx.drawImage(tableImg, SLICE_L, 0, srcMidW, SRC_TABLE_H, ox + dL, oy, dM + 0.8, drawH);
-  // 3) Rechter Bereich (Ingwertee, Ingwer, Kompass) – unverzerrt
-  tableBgCtx.drawImage(tableImg, SRC_TABLE_W - SLICE_R, 0, SLICE_R, SRC_TABLE_H, ox + dL + dM, oy, dR + 0.8, drawH);
+  // 1) Linker Bereich (Kerze, Schokoladentorte, Teller) – 100 % unverzerrt (sx === sy)
+  tableBgCtx.drawImage(tableImg, 0, 0, SLICE_L, SRC_TABLE_H, m.ox, m.oy, dL + 0.8, m.drawH);
+  // 2) Mittlere reine Holzplanken – sanft verbreitert entlang der horizontalen Maserung
+  tableBgCtx.drawImage(tableImg, SLICE_L, 0, srcMidW, SRC_TABLE_H, m.ox + dL, m.oy, dM + 0.8, m.drawH);
+  // 3) Rechter Bereich (Ingwertee, Ingwer, Kompass) – 100 % unverzerrt (sx === sy)
+  tableBgCtx.drawImage(tableImg, SRC_TABLE_W - SLICE_R, 0, SLICE_R, SRC_TABLE_H, m.ox + dL + dM, m.oy, dR + 0.8, m.drawH);
 }
 
 tableImg.onload = () => {
@@ -2577,12 +2618,15 @@ function computeOpenTableZoom() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   if (single || vw <= vh) return 1;
+  const m = getTableMetrics(vw, vh);
   const bw = book.clientWidth || vw * 0.70;
-  const bookHalf = (bw / Math.max(1, vw)) * 0.5;
-  // Freier Holz-Abstand vom Zentrum bis Teller-/Teeglasrand im verbreiterten Tisch (~0.3296)
-  const clearHalf = 0.3296;
-  const needed = (bookHalf + 0.018) / clearHalf;
-  return Math.max(1.10, Math.min(1.30, needed));
+  const bookHalfPx = bw * 0.5 + vw * 0.014;
+  // Abstand vom Tisch-Mittelpunkt zum rechten Rand des Tortentellers (328px) bzw. linken Rand des Teeglases (1341px)
+  const plateRightX = m.ox + 328 * m.s;
+  const teaLeftX = m.ox + (1341 + m.extraWood) * m.s;
+  const clearHalfPx = Math.max(80, Math.min(vw * 0.5 - plateRightX, teaLeftX - vw * 0.5));
+  const needed = bookHalfPx / clearHalfPx;
+  return Math.max(1.06, Math.min(1.24, needed));
 }
 
 function setTableZoom(z) {
@@ -2625,29 +2669,19 @@ let lastShadowUpdate = 0;
 let lastFrame = 0;
 const ctx = ambientCanvas ? ambientCanvas.getContext('2d') : null;
 
-function tableToViewport(nx, ny, vw, vh) {
-  let ux, uy, usx, usy;
-  if (vw > vh) {
-    ux = nx * vw;
-    uy = ny * vh;
-    usx = vw / TABLE_W;
-    usy = vh / TABLE_H;
-  } else {
-    const s = Math.max(vw / TABLE_W, vh / TABLE_H);
-    const drawW = TABLE_W * s;
-    const drawH = TABLE_H * s;
-    ux = (vw - drawW) * 0.5 + nx * drawW;
-    uy = (vh - drawH) * 0.5 + ny * drawH;
-    usx = s;
-    usy = s;
-  }
-  const ox = vw * 0.5;
-  const oy = vh * TABLE_ORIGIN_Y;
+function tableToViewport(srcPos, vw, vh) {
+  const m = getTableMetrics(vw, vh);
+  const px = srcPos.side === 'right' ? (srcPos.x + m.extraWood) : srcPos.x;
+  const ux = m.ox + px * m.s;
+  const uy = m.oy + srcPos.y * m.s;
+  const zx = vw * 0.5;
+  const zy = vh * TABLE_ORIGIN_Y;
+  const scale = m.s * tableZoom;
   return {
-    x: ox + (ux - ox) * tableZoom,
-    y: oy + (uy - oy) * tableZoom,
-    sx: usx * tableZoom,
-    sy: usy * tableZoom
+    x: zx + (ux - zx) * tableZoom,
+    y: zy + (uy - zy) * tableZoom,
+    sx: scale,
+    sy: scale
   };
 }
 
@@ -2712,7 +2746,7 @@ function tickAmbient(now) {
   const swayX = (Math.sin(t * 4.8) * 2.4 + Math.sin(t * 10.6) * 1.3 + Math.cos(t * 17.1) * 0.65) * (1 + 0.55 * draft);
   const stretchY = 1 + 0.14 * Math.sin(t * 8.1 + 0.8) + 0.08 * Math.cos(t * 15.4) - 0.12 * draft;
 
-  const candle = tableToViewport(CANDLE_POS.x, CANDLE_POS.y, w, h);
+  const candle = tableToViewport(CANDLE_SRC, w, h);
   const candleVisible = candle.x > -80 && candle.x < w + 80 && candle.y > -80 && candle.y < h + 80;
   if (candleVisible) {
     const unit = (candle.sx + candle.sy) * 0.5;
@@ -2793,7 +2827,7 @@ function tickAmbient(now) {
     }
   }
 
-  const tea = tableToViewport(TEA_POS.x, TEA_POS.y, w, h);
+  const tea = tableToViewport(TEA_SRC, w, h);
   const teaVisible = tea.x > -90 && tea.x < w + 90 && tea.y > -90 && tea.y < h + 120;
   if (teaVisible) {
     const unit = (tea.sx + tea.sy) * 0.5;
@@ -2989,66 +3023,129 @@ reduced.addEventListener?.('change', () => {
 
 /* ==========================================================================
    Mittelalterliche Eingangs-Schriftrolle (Rascheln, "Für Sabine", iPad-Ton-Check)
+   Spielt über echtes <audio>-WAV (derselbe iPadOS-Medienkanal wie die MP3s,
+   funktioniert dadurch auf iPad Safari auch bei aktivem Lautlos-Schalter!)
    ========================================================================== */
 
-let audioCtx = null;
-function ensureAudioCtx() {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return null;
-  if (!audioCtx) audioCtx = new AC();
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
+function buildWavDataUri(samples, sampleRate) {
+  const numSamples = samples.length;
+  const buf = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buf);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples * 2, true);
+  for (let i = 0; i < numSamples; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, Math.round(v * 32767), true);
   }
-  return audioCtx;
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  const chunk = 8192;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
+
+let chimeAudio = null;
+let rustleAudio = null;
+
+function getChimeAudio() {
+  if (chimeAudio) return chimeAudio;
+  try {
+    const sr = 22050;
+    const dur = 1.35;
+    const len = Math.floor(sr * dur);
+    const out = new Float32Array(len);
+    const notes = [
+      { f: 523.25, t0: 0.00 }, // C5
+      { f: 659.25, t0: 0.11 }, // E5
+      { f: 783.99, t0: 0.22 }, // G5
+      { f: 1046.5, t0: 0.33 }  // C6
+    ];
+    for (const note of notes) {
+      const start = Math.floor(note.t0 * sr);
+      for (let i = start; i < len; i++) {
+        const dt = (i - start) / sr;
+        const env = Math.min(1, dt / 0.018) * Math.exp(-dt * 3.1);
+        // Warmer Harfenklang (Grundton + weiche 2. & 3. Oberschwingung)
+        const s =
+          Math.sin(2 * Math.PI * note.f * dt) * 0.72 +
+          Math.sin(2 * Math.PI * note.f * 2 * dt) * 0.20 * Math.exp(-dt * 4) +
+          Math.sin(2 * Math.PI * note.f * 3 * dt) * 0.08 * Math.exp(-dt * 6);
+        out[i] += s * env * 0.28;
+      }
+    }
+    chimeAudio = new Audio(buildWavDataUri(out, sr));
+    chimeAudio.setAttribute('playsinline', '');
+    chimeAudio.setAttribute('webkit-playsinline', '');
+    chimeAudio.preload = 'auto';
+  } catch (_) {}
+  return chimeAudio;
+}
+
+function getRustleAudio() {
+  if (rustleAudio) return rustleAudio;
+  try {
+    const sr = 16000;
+    const dur = 0.52;
+    const len = Math.floor(sr * dur);
+    const out = new Float32Array(len);
+    let lp = 0;
+    let prev = 0;
+    for (let i = 0; i < len; i++) {
+      const q = i / len;
+      const env = Math.sin(q * Math.PI) * (0.65 + 0.35 * Math.sin(q * 22));
+      const white = Math.random() * 2 - 1;
+      // Einfacher Bandpass (weiches Pergamentrascheln)
+      lp = lp * 0.72 + white * 0.28;
+      const bp = lp - prev * 0.65;
+      prev = lp;
+      out[i] = bp * env * 0.32;
+    }
+    rustleAudio = new Audio(buildWavDataUri(out, sr));
+    rustleAudio.setAttribute('playsinline', '');
+    rustleAudio.setAttribute('webkit-playsinline', '');
+    rustleAudio.preload = 'auto';
+  } catch (_) {}
+  return rustleAudio;
 }
 
 function playPaperRustle() {
   if (muted) return;
-  const ac = ensureAudioCtx();
-  if (!ac) return;
+  const a = getRustleAudio();
+  if (!a) return;
   try {
-    const dur = 0.55;
-    const len = Math.floor(ac.sampleRate * dur);
-    const buf = ac.createBuffer(1, len, ac.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      const env = Math.sin((i / len) * Math.PI) * (0.65 + 0.35 * Math.sin(i * 0.015));
-      data[i] = (Math.random() * 2 - 1) * env * 0.18;
-    }
-    const src = ac.createBufferSource();
-    src.buffer = buf;
-    const filter = ac.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1450, ac.currentTime);
-    filter.Q.setValueAtTime(1.1, ac.currentTime);
-    const gain = ac.createGain();
-    gain.gain.setValueAtTime(0.001, ac.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.22, ac.currentTime + 0.08);
-    gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
-    src.connect(filter).connect(gain).connect(ac.destination);
-    src.start();
+    a.currentTime = 0;
+    const p = a.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
   } catch (_) {}
 }
 
 function playWarmChime() {
-  const ac = ensureAudioCtx();
-  if (!ac) return;
+  const a = getChimeAudio();
+  if (!a) return;
   try {
-    const now = ac.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.5]; // sanfter C-Dur-Harfen-Dreiklang
-    notes.forEach((freq, i) => {
-      const osc = ac.createOscillator();
-      const gain = ac.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now + i * 0.11);
-      gain.gain.setValueAtTime(0.0001, now + i * 0.11);
-      gain.gain.exponentialRampToValueAtTime(0.11, now + i * 0.11 + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.85);
-      osc.connect(gain).connect(ac.destination);
-      osc.start(now + i * 0.11);
-      osc.stop(now + i * 0.11 + 0.9);
-    });
+    a.currentTime = 0;
+    const p = a.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
   } catch (_) {}
+}
+
+function ensureAudioCtx() {
+  // Bereitet die HTML5-Tonprüfung vor, ohne auf iPadOS durch WebAudio-Silent-Mode blockiert zu werden
+  getChimeAudio();
 }
 
 function initScrollIntro() {

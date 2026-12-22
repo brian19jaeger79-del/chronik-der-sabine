@@ -54,7 +54,7 @@ body {
   background-color: #211005;
   background-image: url(assets/Tisch.webp);
   background-position: center;
-  background-size: 100% 100%;
+  background-size: cover;
   background-repeat: no-repeat;
   color: #402711;
   font-family: Lora, Georgia, serif;
@@ -472,19 +472,19 @@ button:disabled {
 
 .folio, .art {
   position: absolute;
-  top: 11.2%;
-  height: 68.5%;
-  width: 33.4%;
+  top: 9.8%;
+  height: 71.2%;
+  width: 35.2%;
   flex-direction: column;
 }
 .art {
-  left: 11.8%;
+  left: 11.2%;
   text-align: center;
 }
 .folio {
-  left: 54.8%;
+  left: 53.6%;
   font-size: var(--size);
-  line-height: 1.44;
+  line-height: 1.42;
   hyphens: auto;
   -webkit-hyphens: auto;
 }
@@ -1189,7 +1189,7 @@ p:last-child {
 
 @media (min-aspect-ratio: 14 / 10) and (max-aspect-ratio: 16 / 9) {
   body {
-    background-size: 100% 100%;
+    background-size: cover;
     background-color: #211005;
   }
 }
