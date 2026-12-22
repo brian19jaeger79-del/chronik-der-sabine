@@ -119,9 +119,9 @@ const CUES = {
   ohanaRest: 15.85,       // "Das heißt Familie."
   ohanaLetterHint: 28.6,  // "Unter dem Wort klebte ein Brief mit einem roten Siegel."
 
-  // audio/08.mp3 (69.3s): Brief & Spa-Enthüllung + exakte Absatz-Startzeiten für automatisches Weiterblättern
-  letterParas: [0, 2.0, 7.8, 19.0, 44.0, 52.35, 63.2, 66.2, 67.6],
-  letterEnd: 69.28,
+  // audio/08.mp3 (73.6s): Brief & Spa-Enthüllung + exakte Absatz-Startzeiten für automatisches Weiterblättern
+  letterParas: [0, 2.0, 7.8, 19.0, 44.0, 52.35, 63.0, 67.1, 70.8, 72.1],
+  letterEnd: 73.59,
   spaReveal: 52.35,       // "Ich schenke dir eine Auszeit. Nur für dich."
 
   // audio/09.mp3 (34s): Schluss & 4 Sterne + Lumi-Stern & Weihnachtsgruß
